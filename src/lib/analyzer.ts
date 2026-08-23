@@ -385,58 +385,66 @@ function compareBaseline(incident: IncidentInput): BaselineComparison | undefine
   const baseline = incident.baseline;
   if (!baseline) return undefined;
 
-  const metricDeltas: BaselineMetricDelta[] = baseline.metrics
-    .map((healthy) => {
-      const current = incident.metrics.find(
-        (metric) =>
-          metric.name === healthy.name &&
-          (metric.service ?? "") === (healthy.service ?? ""),
-      );
-      if (!current) return undefined;
-      const delta = current.value - healthy.value;
-      const deltaPercent =
-        healthy.value !== 0 ? (delta / Math.abs(healthy.value)) * 100 : undefined;
-      return {
-        name: current.name,
-        service: current.service,
-        unit: current.unit,
-        baselineValue: healthy.value,
-        incidentValue: current.value,
-        delta,
-        deltaPercent,
-        direction: delta > 0 ? "up" : delta < 0 ? "down" : "same",
-        severity: deltaSeverity(
-          deltaPercent !== undefined ? Math.abs(deltaPercent) : undefined,
-          Math.abs(delta),
-        ),
-      } satisfies BaselineMetricDelta;
-    })
-    .filter((item): item is BaselineMetricDelta => Boolean(item));
+  const metricDeltas = baseline.metrics.flatMap<BaselineMetricDelta>((healthy) => {
+    const current = incident.metrics.find(
+      (metric) =>
+        metric.name === healthy.name &&
+        (metric.service ?? "") === (healthy.service ?? ""),
+    );
 
-  const spanDeltas: BaselineSpanDelta[] = baseline.spans
-    .map((healthy) => {
-      const current = incident.spans.find(
-        (span) =>
-          span.service === healthy.service &&
-          span.operation === healthy.operation,
-      );
-      if (!current) return undefined;
-      const deltaMs = current.durationMs - healthy.durationMs;
-      const deltaPercent =
-        healthy.durationMs !== 0
-          ? (deltaMs / healthy.durationMs) * 100
-          : undefined;
-      return {
-        service: current.service,
-        operation: current.operation,
-        baselineDurationMs: healthy.durationMs,
-        incidentDurationMs: current.durationMs,
-        deltaMs,
-        deltaPercent,
-        statusChanged: current.status !== healthy.status,
-      } satisfies BaselineSpanDelta;
-    })
-    .filter((item): item is BaselineSpanDelta => Boolean(item));
+    if (!current) return [];
+
+    const delta = current.value - healthy.value;
+    const deltaPercent =
+      healthy.value !== 0 ? (delta / Math.abs(healthy.value)) * 100 : undefined;
+
+    const result: BaselineMetricDelta = {
+      name: current.name,
+      unit: current.unit,
+      baselineValue: healthy.value,
+      incidentValue: current.value,
+      delta,
+      direction: delta > 0 ? "up" : delta < 0 ? "down" : "same",
+      severity: deltaSeverity(
+        deltaPercent !== undefined ? Math.abs(deltaPercent) : undefined,
+        Math.abs(delta),
+      ),
+    };
+
+    if (current.service !== undefined) result.service = current.service;
+    if (deltaPercent !== undefined) result.deltaPercent = deltaPercent;
+
+    return [result];
+  });
+
+  const spanDeltas = baseline.spans.flatMap<BaselineSpanDelta>((healthy) => {
+    const current = incident.spans.find(
+      (span) =>
+        span.service === healthy.service &&
+        span.operation === healthy.operation,
+    );
+
+    if (!current) return [];
+
+    const deltaMs = current.durationMs - healthy.durationMs;
+    const deltaPercent =
+      healthy.durationMs !== 0
+        ? (deltaMs / healthy.durationMs) * 100
+        : undefined;
+
+    const result: BaselineSpanDelta = {
+      service: current.service,
+      operation: current.operation,
+      baselineDurationMs: healthy.durationMs,
+      incidentDurationMs: current.durationMs,
+      deltaMs,
+      statusChanged: current.status !== healthy.status,
+    };
+
+    if (deltaPercent !== undefined) result.deltaPercent = deltaPercent;
+
+    return [result];
+  });
 
   const largestMetricRegression = [...metricDeltas]
     .filter((item) => item.delta > 0)

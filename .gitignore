@@ -15,3 +15,5 @@ pnpm-debug.log*
 Thumbs.db
 coverage/
 .vite/
+
+*.tsbuildinfo
