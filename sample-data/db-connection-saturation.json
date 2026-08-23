@@ -1,0 +1,74 @@
+{
+  "incidentId": "INC-DEMO-001",
+  "title": "Backup processing slowdown",
+  "startedAt": "2026-08-23T05:02:00Z",
+  "summary": "API latency and queue depth increased while database connection utilization approached capacity.",
+  "metrics": [
+    {
+      "name": "api_latency_p95",
+      "value": 14200,
+      "unit": "ms",
+      "baseline": 850,
+      "threshold": 2000,
+      "service": "backup-api"
+    },
+    {
+      "name": "postgres_connections_used",
+      "value": 92,
+      "unit": "%",
+      "baseline": 52,
+      "threshold": 80,
+      "service": "postgresql"
+    },
+    {
+      "name": "queue_depth",
+      "value": 780,
+      "unit": "messages",
+      "baseline": 24,
+      "threshold": 200,
+      "service": "backup-queue"
+    },
+    {
+      "name": "ecs_cpu",
+      "value": 37,
+      "unit": "%",
+      "baseline": 35,
+      "threshold": 80,
+      "service": "job-worker"
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-08-23T05:02:12.882Z",
+      "service": "job-worker",
+      "level": "ERROR",
+      "message": "PostgreSQL connection acquisition timeout after 8000ms",
+      "traceId": "trace-demo"
+    }
+  ],
+  "spans": [
+    {
+      "traceId": "trace-demo",
+      "spanId": "root",
+      "service": "backup-api",
+      "operation": "POST /backup/start",
+      "durationMs": 14280,
+      "status": "ERROR"
+    },
+    {
+      "traceId": "trace-demo",
+      "spanId": "db",
+      "parentSpanId": "root",
+      "service": "postgresql",
+      "operation": "acquire connection + SELECT",
+      "durationMs": 11340,
+      "status": "ERROR",
+      "attributes": {
+        "db.system": "postgresql"
+      }
+    }
+  ],
+  "notes": [
+    "Sanitized demo incident."
+  ]
+}
