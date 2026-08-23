@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import AiPanel from "./components/AiPanel";
+import BaselineComparison from "./components/BaselineComparison";
 import HypothesisCard from "./components/HypothesisCard";
 import Icon from "./components/Icon";
+import IncidentChat from "./components/IncidentChat";
 import MetricCard from "./components/MetricCard";
+import PostmortemPanel from "./components/PostmortemPanel";
 import TraceWaterfall from "./components/TraceWaterfall";
 import { examples, starterIncident } from "./data/examples";
 import { useLocalStorage } from "./hooks/useLocalStorage";
@@ -42,11 +45,17 @@ function exportReport(incident: IncidentInput) {
 
 export default function App() {
   const [input, setInput] = useLocalStorage(
-    "signalpilot.incident",
+    "signalpilot.v2.incident",
     starterIncident,
   );
   const [activeText, setActiveText] = useState(input);
   const [selectedExample, setSelectedExample] = useState(examples[0].id);
+  const [activeTab, setActiveTab] = useState<
+    "investigate" | "compare" | "chat" | "postmortem"
+  >("investigate");
+  const gatewayUrl =
+    (import.meta.env.VITE_AI_GATEWAY_URL as string | undefined) ??
+    "/api/analyze-incident";
 
   const parsed = useMemo(() => {
     try {
@@ -81,6 +90,7 @@ export default function App() {
     setSelectedExample(id);
     setInput(text);
     setActiveText(text);
+    setActiveTab("investigate");
   }
 
   async function importFile(file: File) {
@@ -103,7 +113,7 @@ export default function App() {
                   SignalPilot
                 </p>
                 <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
-                  AI
+                  v0.2 AI
                 </span>
               </div>
               <p className="text-xs text-slate-500">Incident Copilot</p>
@@ -128,13 +138,12 @@ export default function App() {
             AI-assisted production engineering
           </p>
           <h1 className="mt-2 max-w-5xl text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-            Correlate production evidence before asking AI for a root-cause hypothesis.
+            Investigate, compare, question, and document one production incident.
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-500 sm:text-base">
-            SignalPilot turns metrics, logs, traces, database signals, and queue
-            behavior into structured evidence. A local correlation engine ranks
-            hypotheses first; an optional server-side AI gateway can then review
-            that constrained context.
+            SignalPilot v0.2 adds healthy-baseline regression analysis,
+            evidence-grounded incident chat, and blameless AI postmortem
+            generation on top of the deterministic correlation engine.
           </p>
         </section>
 
@@ -285,83 +294,145 @@ export default function App() {
                   />
                 </section>
 
-                <section>
-                  <div className="mb-4 flex items-center gap-2">
-                    <Icon name="spark" size={18} className="text-violet-600" />
-                    <h2 className="font-bold text-slate-950">
-                      Ranked root-cause hypotheses
-                    </h2>
-                  </div>
-
-                  <div className="space-y-4">
-                    {analysis.hypotheses.map((hypothesis) => (
-                      <HypothesisCard
-                        key={hypothesis.id}
-                        hypothesis={hypothesis}
-                        evidence={analysis.evidence}
-                      />
-                    ))}
-                  </div>
+                <section className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+                  <Tab
+                    active={activeTab === "investigate"}
+                    label="Investigate"
+                    onClick={() => setActiveTab("investigate")}
+                  />
+                  <Tab
+                    active={activeTab === "compare"}
+                    label="Healthy vs incident"
+                    onClick={() => setActiveTab("compare")}
+                  />
+                  <Tab
+                    active={activeTab === "chat"}
+                    label="Incident chat"
+                    onClick={() => setActiveTab("chat")}
+                  />
+                  <Tab
+                    active={activeTab === "postmortem"}
+                    label="Postmortem"
+                    onClick={() => setActiveTab("postmortem")}
+                  />
                 </section>
 
-                <section className="grid gap-6 2xl:grid-cols-2">
-                  <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="flex items-center gap-2">
-                      <Icon name="trace" size={18} className="text-violet-600" />
-                      <h2 className="font-bold text-slate-950">
-                        Trace latency
-                      </h2>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Long and failing spans are easier to correlate with logs
-                      and metrics.
-                    </p>
-                    <div className="mt-5">
-                      <TraceWaterfall spans={parsed.incident.spans} />
-                    </div>
-                  </div>
+                {activeTab === "investigate" && (
+                  <>
+                    <section>
+                      <div className="mb-4 flex items-center gap-2">
+                        <Icon
+                          name="spark"
+                          size={18}
+                          className="text-violet-600"
+                        />
+                        <h2 className="font-bold text-slate-950">
+                          Ranked root-cause hypotheses
+                        </h2>
+                      </div>
 
-                  <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="flex items-center gap-2">
-                      <Icon name="logs" size={18} className="text-violet-600" />
-                      <h2 className="font-bold text-slate-950">
-                        Incident timeline
-                      </h2>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Events are ordered from the supplied timestamps.
-                    </p>
-
-                    <div className="mt-5 space-y-3">
-                      {analysis.timeline.map((item, index) => (
-                        <div key={`${item.timestamp}-${index}`} className="flex gap-3">
-                          <span
-                            className={`mt-1.5 size-2 shrink-0 rounded-full ${
-                              item.tone === "danger"
-                                ? "bg-red-500"
-                                : item.tone === "warning"
-                                  ? "bg-amber-500"
-                                  : "bg-blue-500"
-                            }`}
+                      <div className="space-y-4">
+                        {analysis.hypotheses.map((hypothesis) => (
+                          <HypothesisCard
+                            key={hypothesis.id}
+                            hypothesis={hypothesis}
+                            evidence={analysis.evidence}
                           />
-                          <div>
-                            <p className="text-xs font-bold text-slate-800">
-                              {item.title}
-                            </p>
-                            <p className="mt-1 text-xs leading-5 text-slate-500">
-                              {item.detail}
-                            </p>
-                            <p className="mt-1 text-[10px] text-slate-400">
-                              {item.timestamp}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </section>
+                        ))}
+                      </div>
+                    </section>
 
-                <AiPanel incident={parsed.incident} analysis={analysis} />
+                    <section className="grid gap-6 2xl:grid-cols-2">
+                      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-center gap-2">
+                          <Icon
+                            name="trace"
+                            size={18}
+                            className="text-violet-600"
+                          />
+                          <h2 className="font-bold text-slate-950">
+                            Trace latency
+                          </h2>
+                        </div>
+                        <div className="mt-5">
+                          <TraceWaterfall spans={parsed.incident.spans} />
+                        </div>
+                      </div>
+
+                      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-center gap-2">
+                          <Icon
+                            name="logs"
+                            size={18}
+                            className="text-violet-600"
+                          />
+                          <h2 className="font-bold text-slate-950">
+                            Incident timeline
+                          </h2>
+                        </div>
+
+                        <div className="mt-5 space-y-3">
+                          {analysis.timeline.map((item, index) => (
+                            <div
+                              key={`${item.timestamp}-${index}`}
+                              className="flex gap-3"
+                            >
+                              <span
+                                className={`mt-1.5 size-2 shrink-0 rounded-full ${
+                                  item.tone === "danger"
+                                    ? "bg-red-500"
+                                    : item.tone === "warning"
+                                      ? "bg-amber-500"
+                                      : "bg-blue-500"
+                                }`}
+                              />
+                              <div>
+                                <p className="text-xs font-bold text-slate-800">
+                                  {item.title}
+                                </p>
+                                <p className="mt-1 text-xs leading-5 text-slate-500">
+                                  {item.detail}
+                                </p>
+                                <p className="mt-1 text-[10px] text-slate-400">
+                                  {item.timestamp}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </section>
+
+                    <AiPanel
+                      incident={parsed.incident}
+                      analysis={analysis}
+                      gatewayUrl={gatewayUrl}
+                    />
+                  </>
+                )}
+
+                {activeTab === "compare" && (
+                  <BaselineComparison
+                    comparison={analysis.baselineComparison}
+                    label={parsed.incident.baseline?.label}
+                  />
+                )}
+
+                {activeTab === "chat" && (
+                  <IncidentChat
+                    incident={parsed.incident}
+                    analysis={analysis}
+                    gatewayUrl={gatewayUrl}
+                  />
+                )}
+
+                {activeTab === "postmortem" && (
+                  <PostmortemPanel
+                    incident={parsed.incident}
+                    analysis={analysis}
+                    gatewayUrl={gatewayUrl}
+                  />
+                )}
 
                 <section className="rounded-3xl border border-blue-100 bg-blue-50 p-5">
                   <div className="flex gap-3">
@@ -370,12 +441,13 @@ export default function App() {
                     </span>
                     <div>
                       <h2 className="font-bold text-blue-950">
-                        Why the AI call goes through a gateway
+                        Evidence remains separate from AI output
                       </h2>
                       <p className="mt-1 text-sm leading-6 text-blue-800">
-                        Public browser applications should not contain provider
-                        secret keys. Keep credentials server-side and expose only
-                        a narrow incident-analysis endpoint to this frontend.
+                        Local analysis, healthy-baseline deltas, AI hypotheses,
+                        chat answers, and postmortem drafts remain distinct so
+                        the UI does not blur observed telemetry with generated
+                        conclusions.
                       </p>
                     </div>
                   </div>
@@ -386,5 +458,28 @@ export default function App() {
         </div>
       </main>
     </div>
+  );
+}
+
+function Tab({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+        active
+          ? "bg-slate-950 text-white"
+          : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+      }`}
+      onClick={onClick}
+    >
+      {label}
+    </button>
   );
 }

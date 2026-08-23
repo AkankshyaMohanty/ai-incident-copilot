@@ -1,5 +1,11 @@
 export type Severity = "Critical" | "High" | "Medium" | "Low";
-export type SignalType = "metric" | "log" | "trace" | "database" | "queue" | "infra";
+export type SignalType =
+  | "metric"
+  | "log"
+  | "trace"
+  | "database"
+  | "queue"
+  | "infra";
 export type Confidence = "High" | "Medium" | "Low";
 
 export interface MetricSignal {
@@ -30,6 +36,23 @@ export interface SpanSignal {
   attributes?: Record<string, string | number | boolean>;
 }
 
+export interface BaselineSnapshot {
+  label: string;
+  metrics: Array<{
+    name: string;
+    value: number;
+    unit: string;
+    service?: string;
+  }>;
+  spans: Array<{
+    service: string;
+    operation: string;
+    durationMs: number;
+    status: "OK" | "ERROR";
+  }>;
+  notes?: string[];
+}
+
 export interface IncidentInput {
   incidentId: string;
   title: string;
@@ -39,6 +62,7 @@ export interface IncidentInput {
   logs: LogSignal[];
   spans: SpanSignal[];
   notes?: string[];
+  baseline?: BaselineSnapshot;
 }
 
 export interface Evidence {
@@ -64,6 +88,35 @@ export interface Hypothesis {
   counterSignals: string[];
 }
 
+export interface BaselineMetricDelta {
+  name: string;
+  service?: string;
+  unit: string;
+  baselineValue: number;
+  incidentValue: number;
+  delta: number;
+  deltaPercent?: number;
+  direction: "up" | "down" | "same";
+  severity: Severity;
+}
+
+export interface BaselineSpanDelta {
+  service: string;
+  operation: string;
+  baselineDurationMs: number;
+  incidentDurationMs: number;
+  deltaMs: number;
+  deltaPercent?: number;
+  statusChanged: boolean;
+}
+
+export interface BaselineComparison {
+  metricDeltas: BaselineMetricDelta[];
+  spanDeltas: BaselineSpanDelta[];
+  largestMetricRegression?: BaselineMetricDelta;
+  largestSpanRegression?: BaselineSpanDelta;
+}
+
 export interface IncidentAnalysis {
   severity: Severity;
   healthScore: number;
@@ -73,6 +126,7 @@ export interface IncidentAnalysis {
   slowestSpan?: SpanSignal;
   errorCount: number;
   warningCount: number;
+  baselineComparison?: BaselineComparison;
   timeline: Array<{
     timestamp: string;
     title: string;
@@ -87,4 +141,39 @@ export interface AiGatewayResponse {
   confidence: Confidence;
   reasoning: string[];
   nextSteps: string[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiChatResponse {
+  answer: string;
+  evidenceUsed: string[];
+  confidence: Confidence;
+  followUps: string[];
+}
+
+export interface PostmortemResponse {
+  title: string;
+  executiveSummary: string;
+  impact: string[];
+  timeline: Array<{
+    time: string;
+    event: string;
+  }>;
+  rootCause: string;
+  rootCauseConfidence: Confidence;
+  contributingFactors: string[];
+  detection: string[];
+  resolution: string[];
+  actionItems: Array<{
+    priority: "P0" | "P1" | "P2";
+    action: string;
+    ownerRole: string;
+    rationale: string;
+  }>;
+  unknowns: string[];
 }

@@ -70,5 +70,48 @@
   ],
   "notes": [
     "Sanitized demo incident."
-  ]
+  ],
+  "baseline": {
+    "label": "Healthy workload snapshot",
+    "metrics": [
+      {
+        "name": "api_latency_p95",
+        "value": 850,
+        "unit": "ms",
+        "service": "backup-api"
+      },
+      {
+        "name": "postgres_connections_used",
+        "value": 52,
+        "unit": "%",
+        "service": "postgresql"
+      },
+      {
+        "name": "queue_depth",
+        "value": 24,
+        "unit": "messages",
+        "service": "backup-queue"
+      },
+      {
+        "name": "ecs_cpu",
+        "value": 35,
+        "unit": "%",
+        "service": "job-worker"
+      }
+    ],
+    "spans": [
+      {
+        "service": "backup-api",
+        "operation": "POST /backup/start",
+        "durationMs": 920,
+        "status": "OK"
+      },
+      {
+        "service": "postgresql",
+        "operation": "acquire connection + SELECT",
+        "durationMs": 95,
+        "status": "OK"
+      }
+    ]
+  }
 }

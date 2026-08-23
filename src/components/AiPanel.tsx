@@ -11,13 +11,12 @@ import Icon from "./Icon";
 export default function AiPanel({
   incident,
   analysis,
+  gatewayUrl,
 }: {
   incident: IncidentInput;
   analysis: IncidentAnalysis;
+  gatewayUrl: string;
 }) {
-  const defaultGateway =
-    (import.meta.env.VITE_AI_GATEWAY_URL as string | undefined) ?? "/api/analyze-incident";
-  const [gatewayUrl, setGatewayUrl] = useState(defaultGateway);
   const [response, setResponse] = useState<AiGatewayResponse | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -44,36 +43,27 @@ export default function AiPanel({
 
   return (
     <section className="rounded-3xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-5 shadow-sm sm:p-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-600/20">
-            <Icon name="brain" size={21} />
-          </span>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-violet-600">
-              Optional AI reasoning layer
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-slate-950">
-              Ask an AI gateway to review the normalized evidence
-            </h2>
-            <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-              The browser sends a structured, evidence-constrained prompt to
-              your server-side gateway. No API key is accepted or stored in this
-              frontend.
-            </p>
-          </div>
+      <div className="flex gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-600/20">
+          <Icon name="brain" size={21} />
+        </span>
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-violet-600">
+            AI reasoning layer
+          </p>
+          <h2 className="mt-1 text-lg font-bold text-slate-950">
+            Ask AI to review the normalized evidence
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
+            Gateway: <code>{gatewayUrl}</code>. Provider credentials remain
+            server-side.
+          </p>
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 lg:grid-cols-[1fr_auto_auto]">
-        <input
-          className="rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
-          placeholder="/api/analyze-incident"
-          value={gatewayUrl}
-          onChange={(event) => setGatewayUrl(event.target.value)}
-        />
+      <div className="mt-5 flex flex-wrap gap-2">
         <button
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60"
           disabled={loading}
           onClick={() => void run()}
         >
@@ -81,10 +71,10 @@ export default function AiPanel({
           {loading ? "Analyzing..." : "Run AI analysis"}
         </button>
         <button
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
+          className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
           onClick={() => setShowPrompt((value) => !value)}
         >
-          Prompt
+          {showPrompt ? "Hide prompt" : "Show prompt"}
         </button>
       </div>
 

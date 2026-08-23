@@ -1,44 +1,60 @@
 # SignalPilot — AI Incident Copilot
 
 An AI-assisted production incident investigation tool that correlates metrics,
-logs, distributed traces, database signals, queue behavior, and infrastructure
-telemetry before generating evidence-backed root-cause hypotheses.
+logs, traces, database signals, queue behavior, and infrastructure telemetry
+before generating evidence-backed root-cause hypotheses.
 
-## Why this project exists
+## Version 0.2.0
 
-A weak AI incident tool sends a large log dump directly to an LLM.
+v0.2 expands SignalPilot from an incident analyzer into a small incident-response
+workspace.
 
-SignalPilot uses a different architecture:
+### New in v0.2
+
+- healthy-vs-incident baseline comparison
+- metric regression deltas
+- trace latency regression deltas
+- evidence-grounded incident chat
+- suggested incident questions
+- AI postmortem generator
+- Markdown postmortem export
+- explicit unknowns / missing-evidence section
+- role-based postmortem action items
+- single server-side gateway supporting:
+  - incident analysis
+  - incident chat
+  - postmortem generation
+
+## Core architecture
 
 ```text
-Raw incident evidence
+Current incident telemetry
         |
-        v
-Normalization
-        |
-        +---- metrics
-        +---- logs
-        +---- traces
-        +---- database
-        +---- queues
-        +---- infrastructure
-        |
-        v
-Local correlation engine
-        |
-        +---- anomalies
-        +---- ranked hypotheses
-        +---- evidence mapping
-        +---- counter-signals
-        |
-        v
-Evidence-constrained prompt
-        |
-        v
-Optional server-side AI gateway
+        +-------- Healthy baseline
+        |              |
+        v              v
+     Normalization + regression analysis
+                    |
+                    v
+            Local correlation engine
+                    |
+        +-----------+-----------+
+        |           |           |
+        v           v           v
+  Hypotheses     Evidence     Counter-signals
+        |           |           |
+        +-----------+-----------+
+                    |
+                    v
+          Evidence-constrained context
+                    |
+        +-----------+------------+
+        |           |            |
+        v           v            v
+    AI RCA      Incident chat  Postmortem
 ```
 
-The local analysis works without an AI provider.
+The local correlation and baseline comparison work without an AI provider.
 
 ## Stack
 
@@ -46,231 +62,182 @@ The local analysis works without an AI provider.
 - TypeScript
 - Vite
 - Tailwind CSS
+- Vercel serverless function
+- OpenAI JavaScript SDK
 - Browser localStorage
 
-No backend is required for local/demo analysis.
+## Features
 
-A Vercel serverless AI gateway is included for real LLM reasoning using the OpenAI Responses API.
+### Deterministic incident investigation
 
-## v0.1 features
+- metrics anomaly detection
+- log error/warning extraction
+- distributed trace latency analysis
+- slow-span detection
+- database/queue/infrastructure signal classification
+- ranked root-cause hypotheses
+- evidence references
+- counter-signals
+- causal failure chains
+- investigation steps
 
-- Paste incident JSON
-- Upload sanitized incident JSON
-- Built-in production incident scenarios
-- Metrics anomaly detection
-- Log error/warning extraction
-- Distributed trace latency analysis
-- Slow-span detection
-- Affected-service discovery
-- Incident timeline
-- Health/severity score
-- Ranked root-cause hypotheses
-- Evidence attached to each hypothesis
-- Counter-signals
-- Causal failure-chain visualization
-- Prioritized investigation steps
-- Evidence-constrained AI prompt builder
-- Optional AI gateway integration
-- Prompt preview/copy
-- Analysis JSON export
-- Browser persistence
-- Responsive UI
+### Healthy-vs-incident comparison
 
-## Included scenarios
+Incident JSON may include:
 
-### PostgreSQL connection saturation
+```json
+{
+  "baseline": {
+    "label": "Healthy workload",
+    "metrics": [],
+    "spans": []
+  }
+}
+```
 
-Correlates:
+SignalPilot then displays:
 
-- database connection utilization
-- connection acquisition timeouts
-- slow PostgreSQL trace span
-- growing queue depth
-- normal ECS CPU
+```text
+Healthy                    Incident
+API p95    850 ms          14,200 ms
+DB conns    52%               92%
+Queue       24                780
 
-### Downstream dependency outage
+PostgreSQL span
+95 ms  →  11,340 ms
+```
 
-Correlates:
+### Evidence-grounded incident chat
 
-- HTTP 503 errors
-- slow downstream trace
-- retry behavior
-- normal database/compute signals
+Chat prompts include only:
 
-### Worker CPU saturation
+- sanitized incident metadata
+- normalized evidence
+- local hypotheses
+- counter-signals
+- baseline regressions
+- timeline
+- slowest span
+- recent chat turns
 
-Correlates:
+The model is instructed to say when the available evidence cannot answer a
+question.
 
-- high ECS CPU
-- event-loop delay
-- slow worker span
-- growing queue depth
-- healthy PostgreSQL signals
+### AI postmortem
+
+The generated draft separates:
+
+- executive summary
+- supported impact statements
+- timeline
+- root cause + confidence
+- contributing factors
+- detection observations
+- resolution observations
+- action items
+- unknowns / follow-up questions
+
+It can be exported as Markdown.
 
 ## Run locally
-
-Vite 8 requires Node.js 20.19+ or 22.12+.
 
 ```bash
 npm install
 npm run dev
 ```
 
+The local deterministic UI works without an OpenAI key. For local testing of the
+Vercel function, use the Vercel development runtime or deploy the project.
+
 ## Production build
 
 ```bash
 npm run build
-npm run preview
 ```
 
-## AI gateway design
+## Vercel + OpenAI setup
 
-The repository includes:
+The repository contains:
 
 ```text
 api/analyze-incident.mjs
 ```
 
-This Vercel serverless function calls the OpenAI Responses API. The frontend
-intentionally does **not** accept an OpenAI API key.
-
-Configure:
-
-```env
-VITE_AI_GATEWAY_URL=/api/analyze-incident
-```
-
-The frontend sends:
-
-```json
-{
-  "task": "incident-analysis",
-  "prompt": "...evidence-constrained prompt...",
-  "incidentId": "INC-2401"
-}
-```
-
-Expected JSON response:
-
-```json
-{
-  "executiveSummary": "Requests slowed after database connection pressure increased.",
-  "likelyRootCause": "PostgreSQL connection saturation",
-  "confidence": "High",
-  "reasoning": [
-    "Connection utilization exceeded threshold.",
-    "Application logs report connection acquisition timeouts."
-  ],
-  "nextSteps": [
-    "Inspect active sessions.",
-    "Review long-running transactions."
-  ]
-}
-```
-
-For Vercel deployment, add this project environment variable:
+Configure these server-side environment variables in Vercel:
 
 ```text
-OPENAI_API_KEY
-```
-
-Optional:
-
-```text
+OPENAI_API_KEY=...
 OPENAI_MODEL=gpt-5.6
 ```
 
-The browser calls `/api/analyze-incident`; the secret remains in the Vercel
-server-side environment.
+The browser calls:
 
-## Security
+```text
+/api/analyze-incident
+```
 
-Never place an OpenAI API key in:
+The provider secret never needs to be sent to browser JavaScript.
+
+Do not use:
 
 ```text
 VITE_OPENAI_API_KEY
 ```
 
-or any other Vite-exposed client environment variable.
+for an OpenAI secret.
 
-Values exposed to frontend JavaScript are visible to the user.
+## Gateway tasks
 
-Keep provider secrets in a server-side environment variable such as:
-
-```text
-OPENAI_API_KEY
-```
-
-and call the model from a backend/serverless function.
-
-## Incident JSON shape
-
-```json
-{
-  "incidentId": "INC-2401",
-  "title": "Backup API latency",
-  "startedAt": "2026-08-23T05:02:00Z",
-  "summary": "...",
-  "metrics": [],
-  "logs": [],
-  "spans": [],
-  "notes": []
-}
-```
-
-A sanitized example is included in:
+The endpoint supports:
 
 ```text
-sample-data/db-connection-saturation.json
+incident-analysis
+incident-chat
+postmortem
 ```
 
-## Design principle: evidence before AI
+All use the OpenAI Responses API through the official JavaScript SDK.
 
-The prompt explicitly instructs the model not to invent missing metrics, logs,
-deployments, queries, or infrastructure state.
+The API call uses:
 
-The UI also distinguishes:
+```js
+client.responses.create({
+  model: process.env.OPENAI_MODEL || "gpt-5.6",
+  store: false,
+  input: [...]
+})
+```
 
-- observed evidence
-- locally generated hypotheses
-- counter-signals
-- AI-generated conclusions
+## Security and grounding
 
-This makes the project more than a generic LLM wrapper.
+SignalPilot deliberately separates:
 
-## Suggested v0.2
+```text
+Observed evidence
+Local deterministic hypotheses
+AI-generated conclusions
+Unknown / missing evidence
+```
 
-- healthy-vs-incident baseline comparison
+This prevents the UI from presenting model inference as observed telemetry.
+
+Provider API keys remain on the server.
+
+## Included scenarios
+
+- PostgreSQL connection saturation
+- downstream dependency outage
+- worker CPU/event-loop saturation
+
+Each built-in scenario includes a sanitized healthy baseline.
+
+## Suggested v0.3
+
+- OpenTelemetry OTLP JSON import
 - service dependency graph
-- trace/log correlation by trace ID
-- anomaly trend charts
-- incident chat grounded only in selected evidence
-- AI confidence vs local-engine confidence
-- editable runbook library
-- postmortem generator
-- serverless OpenAI gateway example
-- unit tests for correlation rules
-
-
-## Vercel deployment
-
-1. Push the repository to GitHub.
-2. Import it into Vercel.
-3. Add `OPENAI_API_KEY` under Project Settings → Environment Variables.
-4. Optionally add `OPENAI_MODEL=gpt-5.6`.
-5. Deploy.
-6. Open the AI panel and run an analysis.
-
-The normal incident-correlation UI works even if `OPENAI_API_KEY` is not set.
-Only the optional AI request will return a configuration error.
-
-## AI implementation
-
-The included function uses the OpenAI JavaScript SDK and the Responses API:
-
-```text
-client.responses.create(...)
-```
-
-The model receives only the evidence-constrained prompt assembled by the
-frontend correlation layer rather than unrestricted raw application context.
+- multi-trace correlation
+- runbook retrieval / RAG
+- remediation command suggestions with approval gates
+- incident state/history
+- Slack/Jira-style incident artifact export
+- automated tests for correlation rules and gateway contracts

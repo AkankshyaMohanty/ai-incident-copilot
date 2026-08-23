@@ -1,18 +1,24 @@
 import type {
+  AiChatResponse,
   AiGatewayResponse,
+  ChatMessage,
   IncidentAnalysis,
   IncidentInput,
+  PostmortemResponse,
 } from "../types";
-import { buildIncidentPrompt } from "./promptBuilder";
+import {
+  buildChatPrompt,
+  buildIncidentPrompt,
+  buildPostmortemPrompt,
+} from "./promptBuilder";
 
-export async function requestAiAnalysis(
+async function post<T>(
   gatewayUrl: string,
-  incident: IncidentInput,
-  analysis: IncidentAnalysis,
-): Promise<AiGatewayResponse> {
+  payload: Record<string, unknown>,
+): Promise<T> {
   if (!gatewayUrl.trim()) {
     throw new Error(
-      "Configure a server-side AI gateway URL before running AI analysis.",
+      "Configure a server-side AI gateway URL before running AI features.",
     );
   }
 
@@ -21,32 +27,56 @@ export async function requestAiAnalysis(
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      task: "incident-analysis",
-      prompt: buildIncidentPrompt(incident, analysis),
-      incidentId: incident.incidentId,
-    }),
+    body: JSON.stringify(payload),
   });
 
-  if (!response.ok) {
-    throw new Error(`AI gateway returned HTTP ${response.status}.`);
-  }
-
-  const payload = (await response.json()) as Partial<AiGatewayResponse>;
-
-  if (
-    !payload.executiveSummary ||
-    !payload.likelyRootCause ||
-    !payload.confidence
-  ) {
-    throw new Error("AI gateway response did not match the expected contract.");
-  }
-
-  return {
-    executiveSummary: payload.executiveSummary,
-    likelyRootCause: payload.likelyRootCause,
-    confidence: payload.confidence,
-    reasoning: Array.isArray(payload.reasoning) ? payload.reasoning : [],
-    nextSteps: Array.isArray(payload.nextSteps) ? payload.nextSteps : [],
+  const body = (await response.json().catch(() => ({}))) as {
+    error?: string;
   };
+
+  if (!response.ok) {
+    throw new Error(
+      body.error || `AI gateway returned HTTP ${response.status}.`,
+    );
+  }
+
+  return body as T;
+}
+
+export function requestAiAnalysis(
+  gatewayUrl: string,
+  incident: IncidentInput,
+  analysis: IncidentAnalysis,
+) {
+  return post<AiGatewayResponse>(gatewayUrl, {
+    task: "incident-analysis",
+    prompt: buildIncidentPrompt(incident, analysis),
+    incidentId: incident.incidentId,
+  });
+}
+
+export function requestAiChat(
+  gatewayUrl: string,
+  incident: IncidentInput,
+  analysis: IncidentAnalysis,
+  history: ChatMessage[],
+  question: string,
+) {
+  return post<AiChatResponse>(gatewayUrl, {
+    task: "incident-chat",
+    prompt: buildChatPrompt(incident, analysis, history, question),
+    incidentId: incident.incidentId,
+  });
+}
+
+export function requestPostmortem(
+  gatewayUrl: string,
+  incident: IncidentInput,
+  analysis: IncidentAnalysis,
+) {
+  return post<PostmortemResponse>(gatewayUrl, {
+    task: "postmortem",
+    prompt: buildPostmortemPrompt(incident, analysis),
+    incidentId: incident.incidentId,
+  });
 }

@@ -1,4 +1,7 @@
 import type {
+  BaselineComparison,
+  BaselineMetricDelta,
+  BaselineSpanDelta,
   Evidence,
   Hypothesis,
   IncidentAnalysis,
@@ -198,9 +201,9 @@ function buildHypotheses(
   }
 
   const downstreamSpans = incident.spans.filter((span) => {
-    const system = String(span.attributes?.["http.response.status_code"] ?? "");
+    const statusCode = String(span.attributes?.["http.response.status_code"] ?? "");
     return (
-      Number(system) >= 500 ||
+      Number(statusCode) >= 500 ||
       (span.status === "ERROR" &&
         !span.service.toLowerCase().includes("postgres"))
     );
@@ -214,7 +217,11 @@ function buildHypotheses(
     dependencyScore += 35;
   }
   if (cpu && cpu.threshold && cpu.value < cpu.threshold) dependencyScore += 8;
-  if (dbConnections && dbConnections.threshold && dbConnections.value < dbConnections.threshold) {
+  if (
+    dbConnections &&
+    dbConnections.threshold &&
+    dbConnections.value < dbConnections.threshold
+  ) {
     dependencyScore += 8;
   }
 
@@ -260,9 +267,7 @@ function buildHypotheses(
   if (cpu && cpu.threshold && cpu.value >= cpu.threshold) {
     cpuScore += 48;
     evidence
-      .filter(
-        (item) => item.title.includes(cpu.name),
-      )
+      .filter((item) => item.title.includes(cpu.name))
       .forEach((item) => cpuEvidence.push(item.id));
   }
   if (includesAny(allLogs, ["event loop delay", "cpu", "processing deadline"])) {
@@ -278,7 +283,11 @@ function buildHypotheses(
   if (queueDepth && queueDepth.threshold && queueDepth.value >= queueDepth.threshold) {
     cpuScore += 14;
   }
-  if (dbConnections && dbConnections.threshold && dbConnections.value < dbConnections.threshold) {
+  if (
+    dbConnections &&
+    dbConnections.threshold &&
+    dbConnections.value < dbConnections.threshold
+  ) {
     cpuScore += 6;
   }
 
@@ -323,7 +332,10 @@ function buildHypotheses(
       summary:
         "The supplied signals do not strongly support a single root-cause hypothesis.",
       evidenceIds: evidence.slice(0, 3).map((item) => item.id),
-      causalChain: ["Incident detected", "Evidence is incomplete or weakly correlated"],
+      causalChain: [
+        "Incident detected",
+        "Evidence is incomplete or weakly correlated",
+      ],
       investigationSteps: [
         "Add logs around the failure window.",
         "Add latency/error metrics by service.",
@@ -361,18 +373,104 @@ function buildTimeline(incident: IncidentInput) {
     );
 }
 
+function deltaSeverity(percent: number | undefined, absolute: number) {
+  if (percent !== undefined && percent >= 400) return "Critical" as const;
+  if (percent !== undefined && percent >= 150) return "High" as const;
+  if (percent !== undefined && percent >= 50) return "Medium" as const;
+  if (absolute > 0) return "Low" as const;
+  return "Low" as const;
+}
+
+function compareBaseline(incident: IncidentInput): BaselineComparison | undefined {
+  const baseline = incident.baseline;
+  if (!baseline) return undefined;
+
+  const metricDeltas: BaselineMetricDelta[] = baseline.metrics
+    .map((healthy) => {
+      const current = incident.metrics.find(
+        (metric) =>
+          metric.name === healthy.name &&
+          (metric.service ?? "") === (healthy.service ?? ""),
+      );
+      if (!current) return undefined;
+      const delta = current.value - healthy.value;
+      const deltaPercent =
+        healthy.value !== 0 ? (delta / Math.abs(healthy.value)) * 100 : undefined;
+      return {
+        name: current.name,
+        service: current.service,
+        unit: current.unit,
+        baselineValue: healthy.value,
+        incidentValue: current.value,
+        delta,
+        deltaPercent,
+        direction: delta > 0 ? "up" : delta < 0 ? "down" : "same",
+        severity: deltaSeverity(
+          deltaPercent !== undefined ? Math.abs(deltaPercent) : undefined,
+          Math.abs(delta),
+        ),
+      } satisfies BaselineMetricDelta;
+    })
+    .filter((item): item is BaselineMetricDelta => Boolean(item));
+
+  const spanDeltas: BaselineSpanDelta[] = baseline.spans
+    .map((healthy) => {
+      const current = incident.spans.find(
+        (span) =>
+          span.service === healthy.service &&
+          span.operation === healthy.operation,
+      );
+      if (!current) return undefined;
+      const deltaMs = current.durationMs - healthy.durationMs;
+      const deltaPercent =
+        healthy.durationMs !== 0
+          ? (deltaMs / healthy.durationMs) * 100
+          : undefined;
+      return {
+        service: current.service,
+        operation: current.operation,
+        baselineDurationMs: healthy.durationMs,
+        incidentDurationMs: current.durationMs,
+        deltaMs,
+        deltaPercent,
+        statusChanged: current.status !== healthy.status,
+      } satisfies BaselineSpanDelta;
+    })
+    .filter((item): item is BaselineSpanDelta => Boolean(item));
+
+  const largestMetricRegression = [...metricDeltas]
+    .filter((item) => item.delta > 0)
+    .sort(
+      (a, b) =>
+        Math.abs(b.deltaPercent ?? b.delta) -
+        Math.abs(a.deltaPercent ?? a.delta),
+    )[0];
+
+  const largestSpanRegression = [...spanDeltas]
+    .filter((item) => item.deltaMs > 0)
+    .sort((a, b) => b.deltaMs - a.deltaMs)[0];
+
+  return {
+    metricDeltas,
+    spanDeltas,
+    largestMetricRegression,
+    largestSpanRegression,
+  };
+}
+
 export function analyzeIncident(incident: IncidentInput): IncidentAnalysis {
   const evidence = [
     ...metricEvidence(incident),
     ...logEvidence(incident),
     ...traceEvidence(incident),
-  ].sort(
-    (a, b) => severityRank(b.severity) - severityRank(a.severity),
-  );
+  ].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 
   const hypotheses = buildHypotheses(incident, evidence);
   const services = new Set<string>();
-  incident.metrics.forEach((metric) => metric.service && services.add(metric.service));
+
+  incident.metrics.forEach(
+    (metric) => metric.service && services.add(metric.service),
+  );
   incident.logs.forEach((log) => services.add(log.service));
   incident.spans.forEach((span) => services.add(span.service));
 
@@ -391,7 +489,13 @@ export function analyzeIncident(incident: IncidentInput): IncidentAnalysis {
   );
 
   const severity: Severity =
-    risk >= 75 ? "Critical" : risk >= 50 ? "High" : risk >= 25 ? "Medium" : "Low";
+    risk >= 75
+      ? "Critical"
+      : risk >= 50
+        ? "High"
+        : risk >= 25
+          ? "Medium"
+          : "Low";
 
   return {
     severity,
@@ -402,6 +506,7 @@ export function analyzeIncident(incident: IncidentInput): IncidentAnalysis {
     slowestSpan,
     errorCount: incident.logs.filter((log) => log.level === "ERROR").length,
     warningCount: incident.logs.filter((log) => log.level === "WARN").length,
+    baselineComparison: compareBaseline(incident),
     timeline: buildTimeline(incident),
   };
 }
@@ -426,5 +531,9 @@ export function parseIncident(raw: string): IncidentInput {
     logs: Array.isArray(parsed.logs) ? parsed.logs : [],
     spans: Array.isArray(parsed.spans) ? parsed.spans : [],
     notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    baseline:
+      parsed.baseline && typeof parsed.baseline === "object"
+        ? parsed.baseline
+        : undefined,
   };
 }

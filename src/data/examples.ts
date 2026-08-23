@@ -132,6 +132,68 @@ export const examples: IncidentExample[] = [
           status: "OK"
         }
       ],
+      baseline: {
+        label: "Healthy workload · prior 7-day median",
+        metrics: [
+          {
+            name: "api_latency_p95",
+            value: 850,
+            unit: "ms",
+            service: "backup-api"
+          },
+          {
+            name: "postgres_connections_used",
+            value: 52,
+            unit: "%",
+            service: "postgresql"
+          },
+          {
+            name: "ecs_cpu",
+            value: 35,
+            unit: "%",
+            service: "job-worker"
+          },
+          {
+            name: "ecs_memory",
+            value: 58,
+            unit: "%",
+            service: "job-worker"
+          },
+          {
+            name: "queue_depth",
+            value: 24,
+            unit: "messages",
+            service: "backup-queue"
+          }
+        ],
+        spans: [
+          {
+            service: "backup-api",
+            operation: "POST /backup/start",
+            durationMs: 920,
+            status: "OK"
+          },
+          {
+            service: "job-worker",
+            operation: "process BackupUser",
+            durationMs: 610,
+            status: "OK"
+          },
+          {
+            service: "postgresql",
+            operation: "acquire connection + SELECT",
+            durationMs: 95,
+            status: "OK"
+          },
+          {
+            service: "s3",
+            operation: "PutObject",
+            durationMs: 720,
+            status: "OK"
+          }
+        ],
+        notes: ["Baseline values are sanitized demo data."]
+      },
       notes: [
         "No deployment occurred in the previous hour.",
         "Customer traffic increased approximately 18%."
@@ -222,6 +284,49 @@ export const examples: IncidentExample[] = [
           status: "OK"
         }
       ],
+      baseline: {
+        label: "Healthy sync window",
+        metrics: [
+          {
+            name: "sync_error_rate",
+            value: 0.8,
+            unit: "%",
+            service: "sync-service"
+          },
+          {
+            name: "ecs_cpu",
+            value: 33,
+            unit: "%",
+            service: "sync-service"
+          },
+          {
+            name: "postgres_connections_used",
+            value: 50,
+            unit: "%",
+            service: "postgresql"
+          }
+        ],
+        spans: [
+          {
+            service: "sync-service",
+            operation: "sync domain",
+            durationMs: 1100,
+            status: "OK"
+          },
+          {
+            service: "directory-provider",
+            operation: "GET /users",
+            durationMs: 760,
+            status: "OK"
+          },
+          {
+            service: "postgresql",
+            operation: "SELECT domain settings",
+            durationMs: 39,
+            status: "OK"
+          }
+        ]
+      },
       notes: ["No unusual PostgreSQL latency observed."]
     }
   },
@@ -296,7 +401,44 @@ export const examples: IncidentExample[] = [
           durationMs: 68,
           status: "OK"
         }
-      ]
+      ],
+      baseline: {
+        label: "Healthy archive processing",
+        metrics: [
+          {
+            name: "ecs_cpu",
+            value: 44,
+            unit: "%",
+            service: "archive-worker"
+          },
+          {
+            name: "queue_depth",
+            value: 32,
+            unit: "messages",
+            service: "archive-queue"
+          },
+          {
+            name: "postgres_connections_used",
+            value: 48,
+            unit: "%",
+            service: "postgresql"
+          }
+        ],
+        spans: [
+          {
+            service: "archive-worker",
+            operation: "compress archive batch",
+            durationMs: 2900,
+            status: "OK"
+          },
+          {
+            service: "postgresql",
+            operation: "UPDATE archive state",
+            durationMs: 61,
+            status: "OK"
+          }
+        ]
+      }
     }
   }
 ];
